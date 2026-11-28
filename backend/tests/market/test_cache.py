@@ -1,5 +1,7 @@
 """Tests for PriceCache."""
 
+import threading
+
 from app.market.cache import PriceCache
 
 
@@ -101,3 +103,42 @@ class TestPriceCache:
         cache = PriceCache()
         update = cache.update("AAPL", 190.12345)
         assert update.price == 190.12
+
+    def test_remove_bumps_version(self):
+        """Removing a ticker must reach SSE clients, which watch the version."""
+        cache = PriceCache()
+        cache.update("AAPL", 190.00)
+        v = cache.version
+        cache.remove("AAPL")
+        assert cache.version == v + 1
+
+    def test_remove_absent_does_not_bump_version(self):
+        cache = PriceCache()
+        v = cache.version
+        cache.remove("NOPE")
+        assert cache.version == v
+
+    def test_zero_timestamp_is_kept(self):
+        cache = PriceCache()
+        assert cache.update("AAPL", 1.0, timestamp=0.0).timestamp == 0.0
+
+    def test_concurrent_writers(self):
+        """Many threads writing at once: no lost version bumps, consistent state."""
+        cache = PriceCache()
+        n_threads, n_updates = 8, 2_000
+
+        def writer(i: int) -> None:
+            for k in range(n_updates):
+                cache.update(f"T{i}", 100.0 + k)
+                cache.get_all()
+
+        threads = [threading.Thread(target=writer, args=(i,)) for i in range(n_threads)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        assert cache.version == n_threads * n_updates
+        assert len(cache) == n_threads
+        for i in range(n_threads):
+            assert cache.get_price(f"T{i}") == 100.0 + n_updates - 1

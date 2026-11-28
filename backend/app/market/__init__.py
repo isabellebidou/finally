@@ -6,11 +6,12 @@ Public API:
     MarketDataSource    - Abstract interface for data providers
     create_market_data_source - Factory that selects simulator or Massive
     create_stream_router - FastAPI router factory for SSE endpoint
+    normalize_ticker    - Canonical ticker form (stripped, uppercased)
 """
 
 from .cache import PriceCache
 from .factory import create_market_data_source
-from .interface import MarketDataSource
+from .interface import MarketDataSource, normalize_ticker
 from .models import PriceUpdate
 from .stream import create_stream_router
 
@@ -20,4 +21,5 @@ __all__ = [
     "MarketDataSource",
     "create_market_data_source",
     "create_stream_router",
+    "normalize_ticker",
 ]

@@ -65,7 +65,7 @@ cache.get(ticker) -> PriceUpdate | None
 cache.get_price(ticker) -> float | None
 cache.get_all() -> dict[str, PriceUpdate]                     # shallow copy
 cache.remove(ticker) -> None
-cache.version -> int        # bumped on each update; SSE sends only when it changes
+cache.version -> int        # bumped on each update or removal; SSE sends only when it changes
 "AAPL" in cache; len(cache)
 ```
 
@@ -138,7 +138,8 @@ sync:
 | Watchlist remove | `remove_ticker(t)` **only if** no position is held |
 | Sell closes a position | `remove_ticker(t)` **only if** the ticker isn't on the watchlist |
 
-Normalise tickers before calling: `t.strip().upper()`, matching `^[A-Z]{1,5}$`.
+Both sources normalise with `normalize_ticker()` (`t.strip().upper()`). Validating
+`^[A-Z]{1,5}$` is still the caller's job.
 
 ## 4. The two implementations
 
@@ -194,30 +195,12 @@ don't use up the free plan's 5 calls/min.
 Note that `PriceUpdate.change` is tick-to-tick. With Massive, a "tick" is one poll, so
 the flash animations fire only when a poll brings a new price.
 
-## 5. Changes needed in the current code
+## 5. Status of the Massive fixes
 
-The current `massive_client.py` has a bug that the tests miss because they use
-`MagicMock`. I reproduced it with the real SDK model:
-
-```
->>> TickerSnapshot.from_dict({...sample from docs...}).last_trade.timestamp
-AttributeError: 'LastTrade' object has no attribute 'timestamp'
-```
-
-- **Root cause:** `_poll_once` reads `snap.last_trade.timestamp`. The SDK field is
-  `sip_timestamp`, and it is in **nanoseconds**, not milliseconds. Each snapshot raises
-  `AttributeError`, which gets caught and logged as "Skipping snapshot", so **a real key
-  never puts a price in the cache**.
-- **Fix:** use `sip_timestamp / 1e9` with the fallbacks shown above.
-- **Missing free-plan support:** snapshots are not on Stocks Basic. Add the EOD mode
-  described above.
-- **Retries:** pass `retries=0` to `RESTClient`.
-- **Tests:** build fixtures with `TickerSnapshot.from_dict(<json from MASSIVE_API.md>)`
-  and `GroupedDailyAgg.from_dict(...)`, not `MagicMock`, so that attribute names are
-  checked against the real SDK.
-
-Leave the interface, cache, factory, stream and simulator as they are: they match
-PLAN.md.
+The fixes this section used to list are done (see `MARKET_DATA_REVIEW.md` section 7):
+`sip_timestamp / 1e9` with the `day.close` and `prev_day.close` fallbacks, EOD mode
+after a `BadResponse` in `start()`, `RESTClient(retries=0)`, and test fixtures built
+from real SDK models.
 
 ## 6. Testing the interface
 

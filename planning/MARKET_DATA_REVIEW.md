@@ -238,3 +238,33 @@ with any real key.
 8. Fix the misnamed or assertion-free tests and add the missing tests in section 4.
 
 **Then:** update `MARKET_DATA_SUMMARY.md` to reflect the real status.
+
+---
+
+## 7. Resolution (2026-11-28)
+
+Every finding above has been fixed on branch `fix/market-data-review`, except L5, which is
+accepted by design. After the fixes: **124 tests pass**, ruff is clean, and coverage is **99%**.
+
+| Finding | Fix |
+|---|---|
+| C1, C2 | New `parse_snapshot()`: `last_trade.sip_timestamp / 1e9`, falling back to `day.close` + `updated / 1e9`, then `prev_day.close` |
+| C3 | `test_massive.py` rewritten with `TickerSnapshot.from_dict` / `GroupedDailyAgg.from_dict` fixtures |
+| H1 | EOD mode: the first `BadResponse` in `start()` switches to `get_grouped_daily_aggs`, walking back up to 5 days and polling every 15 min or more |
+| H2 | `RESTClient(api_key=..., retries=0)` |
+| H3 | `create_stream_router()` builds a new `APIRouter` per call |
+| M1 | `PriceCache.remove()` bumps `version`; SSE also sends `{}` when the last ticker goes |
+| M2 | Shared `normalize_ticker()` in `interface.py`, used by both sources (start/add/remove) |
+| M3 | The poll passes a copy of the ticker list to the thread; `add_ticker` rebinds the list; results for tickers removed mid-poll are dropped |
+| M4 | A second `start()` raises `RuntimeError` in both sources |
+| M5 | The SSE generator re-raises `CancelledError` |
+| L1 | `timestamp if timestamp is not None else time.time()` |
+| L2 | Massive logs "removed" only when the ticker was tracked |
+| L3 | `version` is read under the lock |
+| L4 | `: ping` keep-alive comment after 15s idle |
+| L5 | Not changed (accepted by design, PLAN.md section 9) |
+| L6 | The simulator copies per-ticker params |
+| Tests | Real exception injection; event-probability assertions; GBM statistical and correlation tests; contract test over both sources; route-handler SSE test; concurrent-writer test; duplicate Massive tests merged; class-level asyncio marks and the `event_loop_policy` fixture removed |
+
+The simulator's `add_ticker` also no longer rewrites the cache for a ticker that is already
+tracked.
