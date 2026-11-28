@@ -54,8 +54,17 @@ uv run --extra dev pytest --cov=app       # With coverage
 uv run --extra dev ruff check app/ tests/ # Lint
 ```
 
-## Demo
+## Demos
 
 ```bash
 uv run market_data_demo.py   # Live terminal dashboard with simulated prices
+uv run python -m demo        # Browser demo at http://localhost:8000 (--port to change)
 ```
+
+The browser demo (`demo/`) is a minimal FastAPI app wired as in `planning/MARKET_INTERFACE.md`
+section 3: lifespan start/stop, `/api/stream/prices`, `/api/health`, and an **in-memory**
+`/api/watchlist` (GET/POST/DELETE, same contract as PLAN.md, no database). `demo/static/index.html`
+is a self-contained page: live grid with price flashes, sparklines, a selected-ticker chart, a
+connection dot, add/remove tickers, a "simulate disconnect" button and the raw SSE payload.
+It uses Massive when `MASSIVE_API_KEY` is set. It is not part of the `app` package; the real
+frontend will replace it.

@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinAlly · Live Market Data</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #131a24;
+    --panel-2: #18212d;
+    --border: #263241;
+    --text: #d6dde6;
+    --muted: #7d8a99;
+    --dim: #4c5868;
+    --up: #2fbf71;
+    --down: #e5534b;
+    --up-flash: rgba(47, 191, 113, 0.32);
+    --down-flash: rgba(229, 83, 75, 0.32);
+    --yellow: #ecad0a;
+    --blue: #209dd7;
+    --purple: #753991;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.4 var(--sans);
+    display: flex; flex-direction: column;
+  }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+    padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: .02em; }
+  .brand b { color: var(--yellow); }
+  .brand small { color: var(--muted); font-weight: 400; margin-left: 8px; font-size: 12px; }
+  .stats { display: flex; gap: 18px; margin-left: auto; align-items: center; flex-wrap: wrap; }
+  .stat { display: flex; flex-direction: column; align-items: flex-end; }
+  .stat .k { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+  .stat .v { font-family: var(--mono); font-size: 13px; }
+  .badge {
+    font: 600 10px/1 var(--mono); text-transform: uppercase; letter-spacing: .08em;
+    padding: 5px 7px; border-radius: 3px; border: 1px solid var(--border); color: var(--blue);
+  }
+  .conn { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--down); box-shadow: 0 0 0 3px rgba(229,83,75,.15); }
+  .dot.ok { background: var(--up); box-shadow: 0 0 0 3px rgba(47,191,113,.15); }
+  .dot.wait { background: var(--yellow); box-shadow: 0 0 0 3px rgba(236,173,10,.15); }
+  button.ghost {
+    background: transparent; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 3px; padding: 5px 9px; font: 11px var(--sans); cursor: pointer;
+  }
+  button.ghost:hover { color: var(--text); border-color: var(--dim); }
+
+  /* Layout */
+  main {
+    flex: 1; min-height: 0; display: grid; gap: 1px; background: var(--border);
+    grid-template-columns: minmax(440px, 1fr) 1.4fr;
+    grid-template-rows: 1fr auto;
+  }
+  @media (max-width: 960px) {
+    html, body { height: auto; }
+    main { display: block; }
+    main > section { border-bottom: 1px solid var(--border); }
+    .table-wrap { overflow: visible; }
+    .chart-box { flex: none; height: 300px; }
+  }
+  section { background: var(--bg); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .watch { grid-row: 1 / span 2; }
+  @media (max-width: 960px) { .watch { grid-row: auto; } }
+  .panel-h {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+    border-bottom: 1px solid var(--border); background: var(--panel);
+    font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+  }
+  .panel-h .grow { flex: 1; }
+
+  /* Watchlist */
+  .table-wrap { overflow: auto; flex: 1; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    position: sticky; top: 0; background: var(--panel-2); z-index: 1;
+    text-align: right; font-weight: 500; color: var(--muted); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .06em; padding: 6px 10px;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 6px 10px; border-bottom: 1px solid #1b2430; text-align: right; white-space: nowrap; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: #161e29; }
+  tr.row.sel td { background: #172434; }
+  tr.row.sel td:first-child { box-shadow: inset 2px 0 0 var(--blue); }
+  .sym { font-weight: 600; font-family: var(--mono); letter-spacing: .02em; }
+  .price { transition: background-color .5s ease-out; border-radius: 2px; }
+  .price.flash-up { background: var(--up-flash); transition: none; }
+  .price.flash-down { background: var(--down-flash); transition: none; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .flat { color: var(--muted); }
+  .na { color: var(--dim); }
+  td.spark { width: 112px; padding-top: 3px; padding-bottom: 3px; }
+  td.spark svg { display: block; }
+  .rm {
+    background: none; border: none; color: var(--dim); cursor: pointer;
+    font-size: 15px; line-height: 1; padding: 0 2px;
+  }
+  .rm:hover { color: var(--down); }
+
+  form.add {
+    display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--panel);
+  }
+  form.add input {
+    flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 3px; padding: 7px 9px; font: 13px var(--mono); text-transform: uppercase;
+  }
+  form.add input:focus { outline: none; border-color: var(--blue); }
+  form.add button {
+    background: var(--purple); color: #fff; border: none; border-radius: 3px;
+    padding: 7px 14px; font: 600 12px var(--sans); cursor: pointer;
+  }
+  form.add button:hover { filter: brightness(1.15); }
+  .msg { padding: 0 12px 8px; background: var(--panel); font-size: 12px; min-height: 0; }
+  .msg:empty { display: none; }
+  .msg.err { color: var(--down); }
+  .msg.ok { color: var(--muted); }
+
+  /* Chart */
+  .chart-head { display: flex; align-items: baseline; gap: 14px; padding: 12px 16px 4px; flex-wrap: wrap; }
+  .chart-head .t { font: 700 22px var(--mono); }
+  .chart-head .p { font: 500 22px var(--mono); }
+  .chart-head .c { font: 13px var(--mono); }
+  .chart-head .note { color: var(--muted); font-size: 11px; margin-left: auto; }
+  .chart-box { flex: 1; min-height: 260px; position: relative; padding: 4px 8px 8px 16px; }
+  #chart { width: 100%; height: 100%; display: block; }
+  .tip {
+    position: absolute; pointer-events: none; background: var(--panel-2); border: 1px solid var(--border);
+    padding: 4px 7px; border-radius: 3px; font: 11px var(--mono); white-space: nowrap;
+  }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
+
+  /* Bottom: raw event + log */
+  .bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); height: 210px; }
+  @media (max-width: 960px) { .bottom { grid-template-columns: 1fr; height: auto; } }
+  .bottom > div { background: var(--bg); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  pre.raw {
+    margin: 0; padding: 10px 12px; overflow: auto; flex: 1; color: #9fb3c8;
+    font: 11px/1.5 var(--mono); white-space: pre;
+  }
+  pre.raw .k { color: var(--blue); }
+  pre.raw .s { color: #c6a7d9; }
+  ul.log { list-style: none; margin: 0; padding: 4px 0; overflow: auto; flex: 1; font: 12px var(--mono); }
+  ul.log li { padding: 3px 12px; display: flex; gap: 10px; }
+  ul.log .time { color: var(--dim); }
+  ul.log .info { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Fin<b>Ally</b><small>Live market data demo</small></div>
+  <span class="badge" id="source" title="Market data source">…</span>
+  <div class="stats">
+    <div class="stat"><span class="k">Tickers</span><span class="v" id="s-tickers">0</span></div>
+    <div class="stat"><span class="k">Events</span><span class="v" id="s-events">0</span></div>
+    <div class="stat"><span class="k">Last event</span><span class="v" id="s-last">--</span></div>
+    <div class="conn"><span class="dot" id="dot"></span><span id="conn-label">Connecting</span></div>
+    <button class="ghost" id="drop" title="Close the SSE connection and reconnect after 3s">Simulate disconnect</button>
+  </div>
+</header>
+
+<main>
+  <section class="watch">
+    <div class="panel-h"><span class="grow">Watchlist</span><span>click a row to chart it</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Ticker</th><th>Price</th><th>Tick</th>
+            <th title="Change since this page was loaded">Chg since load</th>
+            <th title="Price since this page was loaded">Trend</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <form class="add" id="add-form" autocomplete="off">
+      <input id="add-input" maxlength="5" placeholder="Add ticker, e.g. PYPL" aria-label="Ticker to add">
+      <button type="submit">Add</button>
+    </form>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <section>
+    <div class="panel-h"><span class="grow">Price since page load</span><span id="pts"></span></div>
+    <div class="chart-head">
+      <span class="t" id="c-ticker">--</span>
+      <span class="p num" id="c-price"></span>
+      <span class="c num" id="c-change"></span>
+      <span class="note">Accumulated from the SSE stream · max 300 points</span>
+    </div>
+    <div class="chart-box" id="chart-box">
+      <svg id="chart" preserveAspectRatio="none"></svg>
+      <div class="tip" id="tip" hidden></div>
+      <div class="empty" id="chart-empty">Waiting for prices…</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="bottom">
+      <div>
+        <div class="panel-h"><span class="grow">Last SSE event</span><span id="raw-size"></span></div>
+        <pre class="raw" id="raw">—</pre>
+      </div>
+      <div>
+        <div class="panel-h"><span class="grow">Event log</span><span>moves ≥ 1% in one tick</span></div>
+        <ul class="log" id="log"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const MAX_POINTS = 300;
+const BIG_MOVE_PCT = 1.0;
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  rows: new Map(),       // ticker -> {tr, cells, history: [{t, p}], first, last}
+  pending: new Set(),    // tickers added with no price yet (Massive)
+  selected: null,
+  events: 0,
+  es: null,
+  reconnectTimer: null,
+};
+
+// ---------- formatting ----------
+const fmtPrice = (p) => p == null ? "--" : p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtPct = (x) => (x > 0 ? "+" : "") + x.toFixed(2) + "%";
+const fmtSigned = (x, d = 2) => (x > 0 ? "+" : "") + x.toFixed(d);
+const cls = (x) => x > 0 ? "up" : x < 0 ? "down" : "flat";
+const clock = (ts) => new Date(ts * 1000).toLocaleTimeString("en-GB");
+
+// ---------- connection ----------
+function setConn(kind, label) {
+  $("dot").className = "dot " + (kind === "ok" ? "ok" : kind === "wait" ? "wait" : "");
+  $("conn-label").textContent = label;
+}
+
+function connect() {
+  clearTimeout(state.reconnectTimer);
+  if (state.es) state.es.close();
+  setConn("wait", "Connecting");
+  const es = new EventSource("/api/stream/prices");
+  state.es = es;
+  es.onopen = () => { setConn("ok", "Live"); log("info", "SSE connected"); };
+  es.onmessage = (e) => onPrices(JSON.parse(e.data), e.data.length);
+  es.onerror = () => {
+    if (es.readyState === EventSource.CONNECTING) {
+      setConn("wait", "Reconnecting");          // browser retries using `retry: 1000`
+    } else {
+      setConn("down", "Disconnected");
+      state.reconnectTimer = setTimeout(connect, 3000);
+    }
+  };
+}
+
+$("drop").onclick = () => {
+  if (state.es) state.es.close();
+  setConn("down", "Disconnected");
+  log("info", "Connection closed by user, reconnecting in 3s");
+  state.reconnectTimer = setTimeout(connect, 3000);
+};
+
+// ---------- SSE handling ----------
+function onPrices(data, size) {
+  state.events++;
+  $("s-events").textContent = state.events.toLocaleString();
+  const tickers = Object.keys(data);
+
+  // Each event is a full snapshot: rows missing from it were removed
+  for (const t of [...state.rows.keys()]) {
+    if (!(t in data) && !state.pending.has(t)) removeRow(t);
+  }
+  let latest = 0;
+  for (const t of tickers) {
+    state.pending.delete(t);
+    const u = data[t];
+    latest = Math.max(latest, u.timestamp);
+    applyUpdate(u);
+  }
+  if (!state.selected || !state.rows.has(state.selected)) select(tickers[0] || [...state.rows.keys()][0] || null);
+  $("s-tickers").textContent = state.rows.size;
+  $("s-last").textContent = latest ? clock(latest) : "--";
+  renderRaw(data, size);
+  renderChart();
+}
+
+function applyUpdate(u) {
+  let row = state.rows.get(u.ticker) || addRow(u.ticker);
+  const prev = row.last;
+  const isNew = prev == null || u.timestamp !== prev.timestamp || u.price !== prev.price;
+  row.last = u;
+  if (!isNew) return;
+  if (row.first == null) row.first = u.price;
+
+  row.history.push({ t: u.timestamp, p: u.price });
+  if (row.history.length > MAX_POINTS) row.history.shift();
+
+  const c = row.cells;
+  c.price.textContent = fmtPrice(u.price);
+  if (prev != null && u.direction !== "flat") flash(c.price, u.direction);
+
+  c.tick.textContent = fmtSigned(u.change);
+  c.tick.className = "num " + cls(u.change);
+
+  const since = (u.price - row.first) / row.first * 100;
+  c.since.textContent = fmtPct(since);
+  c.since.className = "num " + cls(since);
+
+  c.spark.innerHTML = sparkline(row.history, since);
+
+  if (prev != null && Math.abs(u.change_percent) >= BIG_MOVE_PCT) {
+    log(u.direction, `${u.ticker} ${u.direction === "up" ? "▲" : "▼"} ${fmtPct(u.change_percent)} to ${fmtPrice(u.price)}`);
+  }
+}
+
+function flash(el, direction) {
+  el.classList.remove("flash-up", "flash-down");
+  void el.offsetWidth;                       // restart the transition
+  el.classList.add(direction === "up" ? "flash-up" : "flash-down");
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove("flash-up", "flash-down")));
+}
+
+// ---------- rows ----------
+function addRow(ticker) {
+  const tr = document.createElement("tr");
+  tr.className = "row";
+  tr.innerHTML = `
+    <td class="sym">${ticker}</td>
+    <td class="num"><span class="price na">--</span></td>
+    <td class="num na">--</td>
+    <td class="num na">--</td>
+    <td class="spark"></td>
+    <td><button class="rm" title="Remove ${ticker}" aria-label="Remove ${ticker}">×</button></td>`;
+  const tds = tr.children;
+  const row = {
+    tr, history: [], first: null, last: null,
+    cells: { price: tds[1].firstElementChild, tick: tds[2], since: tds[3], spark: tds[4] },
+  };
+  row.cells.price.classList.remove("na");
+  tr.onclick = () => select(ticker);
+  tds[5].firstElementChild.onclick = (e) => { e.stopPropagation(); removeTicker(ticker); };
+  insertSorted(tr, ticker);
+  state.rows.set(ticker, row);
+  return row;
+}
+
+function insertSorted(tr, ticker) {
+  const body = $("rows");
+  const after = [...state.rows.keys()].filter((t) => t > ticker).sort()[0];
+  body.insertBefore(tr, after ? state.rows.get(after).tr : null);
+}
+
+function removeRow(ticker) {
+  const row = state.rows.get(ticker);
+  if (!row) return;
+  row.tr.remove();
+  state.rows.delete(ticker);
+  if (state.selected === ticker) state.selected = null;
+}
+
+function select(ticker) {
+  state.selected = ticker;
+  for (const [t, r] of state.rows) r.tr.classList.toggle("sel", t === ticker);
+  renderChart();
+}
+
+// ---------- watchlist API ----------
+function say(text, kind = "ok") { const m = $("msg"); m.textContent = text; m.className = "msg " + kind; }
+
+$("add-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $("add-input");
+  const ticker = input.value.trim().toUpperCase();
+  if (!ticker) return;
+  try {
+    const res = await fetch("/api/watchlist", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticker }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Invalid ticker");
+    input.value = "";
+    if (body.price == null) {
+      state.pending.add(body.ticker);
+      if (!state.rows.has(body.ticker)) addRow(body.ticker);
+      say(`${body.ticker} added, waiting for its first price`);
+    } else {
+      say(`${body.ticker} added at ${fmtPrice(body.price)}`);
+    }
+    select(body.ticker);
+    log("info", `Added ${body.ticker}`);
+  } catch (err) {
+    say(err.message, "err");
+  }
+};
+
+async function removeTicker(ticker) {
+  const res = await fetch(`/api/watchlist/${encodeURIComponent(ticker)}`, { method: "DELETE" });
+  if (res.status === 204) {
+    state.pending.delete(ticker);
+    removeRow(ticker);
+    $("s-tickers").textContent = state.rows.size;
+    say(`${ticker} removed`);
+    log("info", `Removed ${ticker}`);
+    renderChart();
+  } else {
+    say(`Could not remove ${ticker}`, "err");
+  }
+}
+
+// ---------- charts ----------
+function sparkline(history, since) {
+  const w = 100, h = 24;
+  if (history.length < 2) return "";
+  const ps = history.map((d) => d.p);
+  const lo = Math.min(...ps), hi = Math.max(...ps), span = hi - lo || 1;
+  const step = w / (ps.length - 1);
+  const pts = ps.map((p, i) => `${(i * step).toFixed(1)},${(h - 2 - (p - lo) / span * (h - 4)).toFixed(1)}`).join(" ");
+  const color = since > 0 ? "var(--up)" : since < 0 ? "var(--down)" : "var(--muted)";
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+    <polyline points="${pts}" fill="none" style="stroke:${color}" stroke-width="1.25" stroke-linejoin="round"/></svg>`;
+}
+
+function renderChart() {
+  const svg = $("chart");
+  const row = state.selected && state.rows.get(state.selected);
+  $("c-ticker").textContent = state.selected || "--";
+  const hist = row ? row.history : [];
+  $("pts").textContent = hist.length ? `${hist.length} pts` : "";
+  $("chart-empty").hidden = hist.length >= 2;
+  if (!row || hist.length < 2) {
+    svg.innerHTML = "";
+    $("c-price").textContent = row && row.last ? fmtPrice(row.last.price) : "";
+    $("c-change").textContent = "";
+    return;
+  }
+  const last = hist[hist.length - 1].p;
+  const since = (last - row.first) / row.first * 100;
+  $("c-price").textContent = fmtPrice(last);
+  $("c-change").textContent = `${fmtSigned(last - row.first)} (${fmtPct(since)}) since load`;
+  $("c-change").className = "c num " + cls(since);
+
+  const box = svg.getBoundingClientRect();
+  const W = Math.max(box.width, 200), H = Math.max(box.height, 160);
+  const padR = 64, padB = 22, padT = 8;
+  const ps = hist.map((d) => d.p);
+  let lo = Math.min(...ps), hi = Math.max(...ps);
+  const pad = (hi - lo) * 0.1 || lo * 0.001 || 1;
+  lo -= pad; hi += pad;
+  const t0 = hist[0].t, t1 = hist[hist.length - 1].t, tspan = t1 - t0 || 1;
+  const X = (t) => (t - t0) / tspan * (W - padR);
+  const Y = (p) => padT + (hi - p) / (hi - lo) * (H - padT - padB);
+
+  const color = since >= 0 ? "#2fbf71" : "#e5534b";
+  let grid = "";
+  for (let i = 0; i <= 4; i++) {
+    const p = lo + (hi - lo) * i / 4, y = Y(p);
+    grid += `<line x1="0" x2="${W - padR}" y1="${y}" y2="${y}" stroke="#1c2633"/>
+      <text x="${W - padR + 8}" y="${y + 4}" fill="#7d8a99" font-size="11" font-family="ui-monospace,Menlo,monospace">${fmtPrice(p)}</text>`;
+  }
+  for (let i = 0; i <= 4; i++) {
+    const t = t0 + tspan * i / 4, x = X(t);
+    const anchor = i === 0 ? "start" : i === 4 ? "end" : "middle";
+    grid += `<text x="${x}" y="${H - 6}" fill="#4c5868" font-size="10" text-anchor="${anchor}" font-family="ui-monospace,Menlo,monospace">${clock(t)}</text>`;
+  }
+  const line = hist.map((d) => `${X(d.t).toFixed(1)},${Y(d.p).toFixed(1)}`).join(" ");
+  const area = `0,${H - padB} ${line} ${X(t1).toFixed(1)},${H - padB}`;
+  const firstY = Y(row.first);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = `
+    <defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity="0"/>
+    </linearGradient></defs>
+    ${grid}
+    <line x1="0" x2="${W - padR}" y1="${firstY}" y2="${firstY}" stroke="#ecad0a" stroke-opacity=".5" stroke-dasharray="3 4"/>
+    <polygon points="${area}" fill="url(#fill)"/>
+    <polyline points="${line}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="${X(t1)}" cy="${Y(last)}" r="3" fill="${color}"/>
+    <rect x="${W - padR + 2}" y="${Y(last) - 9}" width="${padR - 4}" height="18" rx="2" fill="${color}"/>
+    <text x="${W - padR + 8}" y="${Y(last) + 4}" fill="#0d1117" font-size="11" font-weight="700" font-family="ui-monospace,Menlo,monospace">${fmtPrice(last)}</text>
+    <line id="xh" y1="${padT}" y2="${H - padB}" stroke="#4c5868" visibility="hidden"/>`;
+  svg._geom = { X, Y, hist, W, padR };
+}
+
+$("chart-box").addEventListener("mousemove", (e) => {
+  const svg = $("chart"), g = svg._geom, tip = $("tip");
+  if (!g) return;
+  const rect = svg.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width * g.W;
+  if (x > g.W - g.padR) { tip.hidden = true; return; }
+  let best = g.hist[0];
+  for (const d of g.hist) if (Math.abs(g.X(d.t) - x) < Math.abs(g.X(best.t) - x)) best = d;
+  const xh = svg.querySelector("#xh");
+  if (xh) { xh.setAttribute("x1", g.X(best.t)); xh.setAttribute("x2", g.X(best.t)); xh.setAttribute("visibility", "visible"); }
+  tip.hidden = false;
+  tip.textContent = `${fmtPrice(best.p)} · ${clock(best.t)}`;
+  const bx = $("chart-box").getBoundingClientRect();
+  tip.style.left = Math.min(e.clientX - bx.left + 12, bx.width - 140) + "px";
+  tip.style.top = (e.clientY - bx.top - 28) + "px";
+});
+$("chart-box").addEventListener("mouseleave", () => {
+  $("tip").hidden = true;
+  const xh = $("chart").querySelector("#xh");
+  if (xh) xh.setAttribute("visibility", "hidden");
+});
+window.addEventListener("resize", renderChart);
+
+// ---------- raw event + log ----------
+function renderRaw(data, size) {
+  const t = state.selected && data[state.selected] ? state.selected : Object.keys(data)[0];
+  $("raw-size").textContent = `${Object.keys(data).length} tickers · ${(size / 1024).toFixed(1)} KB`;
+  if (!t) { $("raw").textContent = "{}"; return; }
+  const json = JSON.stringify({ [t]: data[t] }, null, 2)
+    .replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]))
+    .replace(/"([^"]+)":/g, '<span class="k">"$1"</span>:')
+    .replace(/: "([^"]*)"/g, ': <span class="s">"$1"</span>');
+  const more = Object.keys(data).length - 1;
+  $("raw").innerHTML = `data: ${json}${more > 0 ? `\n<span class="k">… +${more} more tickers in this event</span>` : ""}`;
+}
+
+function log(kind, text) {
+  const li = document.createElement("li");
+  const time = new Date().toLocaleTimeString("en-GB");
+  li.innerHTML = `<span class="time">${time}</span><span class="${kind === "info" ? "info" : kind}"></span>`;
+  li.lastChild.textContent = text;
+  const ul = $("log");
+  ul.prepend(li);
+  while (ul.children.length > 100) ul.lastChild.remove();
+}
+
+// ---------- boot ----------
+fetch("/api/demo/info").then((r) => r.json()).then((i) => { $("source").textContent = i.source; }).catch(() => {});
+connect();
+</script>
+</body>
+</html>
