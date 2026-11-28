@@ -15,14 +15,27 @@ FastAPI backend for the FinAlly AI Trading Workstation.
     - `stream.py` - SSE streaming endpoint
     - `seed_prices.py` - Default ticker prices and parameters
 
+- `demo/` - Browser demo of the market data stream (not part of `app`)
+  - `server.py` - Minimal FastAPI app: SSE, health, in-memory watchlist
+  - `static/index.html` - Self-contained live dashboard
+- `market_data_demo.py` - Terminal (Rich) demo
+
 - `tests/` - Unit and integration tests
   - `market/` - Market data tests
+  - `demo/` - Demo server tests
+
+## Demos
+
+```bash
+uv run market_data_demo.py   # terminal dashboard
+uv run python -m demo        # browser dashboard at http://localhost:8000
+```
 
 ## Running Tests
 
 ```bash
 # Install dependencies
-uv sync --dev
+uv sync --extra dev
 
 # Run all tests
 uv run pytest
@@ -45,7 +58,7 @@ uv run pytest -v
 
 ```bash
 # Install dependencies
-uv sync --dev
+uv sync --extra dev
 
 # Run linter
 uv run ruff check .
