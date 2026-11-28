@@ -8,7 +8,6 @@ from app.market.cache import PriceCache
 from app.market.simulator import SimulatorDataSource
 
 
-@pytest.mark.asyncio
 class TestSimulatorDataSource:
     """Integration tests for the SimulatorDataSource."""
 
@@ -94,20 +93,28 @@ class TestSimulatorDataSource:
         await source.stop()
 
     async def test_exception_resilience(self):
-        """Test that simulator continues running after errors."""
+        """The loop logs a failing step and keeps updating the cache."""
         cache = PriceCache()
-        source = SimulatorDataSource(price_cache=cache, update_interval=0.05)
-
-        # Start with a valid ticker
+        source = SimulatorDataSource(price_cache=cache, update_interval=0.01)
         await source.start(["AAPL"])
 
-        # Wait for some updates
-        await asyncio.sleep(0.15)
+        real_step = source._sim.step
+        calls = 0
 
-        # Task should still be running
-        assert source._task is not None
+        def flaky_step():
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("boom")
+            return real_step()
+
+        source._sim.step = flaky_step
+        version = cache.version
+        await asyncio.sleep(0.1)
+
+        assert calls > 1
+        assert cache.version > version
         assert not source._task.done()
-
         await source.stop()
 
     async def test_custom_update_interval(self):
@@ -125,14 +132,39 @@ class TestSimulatorDataSource:
         await source.stop()
 
     async def test_custom_event_probability(self):
-        """Test creating source with custom event probability."""
-        cache = PriceCache()
-        # Very high event probability for testing
-        source = SimulatorDataSource(
-            price_cache=cache, update_interval=0.1, event_probability=1.0
-        )
+        """event_probability is passed through to the simulator."""
+        source = SimulatorDataSource(price_cache=PriceCache(), event_probability=1.0)
         await source.start(["AAPL"])
+        assert source._sim._event_prob == 1.0
+        await source.stop()
 
-        # Just verify it starts and stops cleanly
-        await asyncio.sleep(0.2)
+    async def test_start_twice_raises(self):
+        source = SimulatorDataSource(price_cache=PriceCache())
+        await source.start(["AAPL"])
+        with pytest.raises(RuntimeError):
+            await source.start(["AAPL"])
+        await source.stop()
+
+    async def test_tickers_are_normalized(self):
+        cache = PriceCache()
+        source = SimulatorDataSource(price_cache=cache)
+        await source.start([" aapl ", "AAPL", "msft"])
+        assert source.get_tickers() == ["AAPL", "MSFT"]
+
+        await source.add_ticker(" tsla ")
+        assert "TSLA" in source.get_tickers()
+        assert "TSLA" in cache and " tsla " not in cache
+
+        await source.remove_ticker("tsla")
+        assert "TSLA" not in source.get_tickers()
+        assert "TSLA" not in cache
+        await source.stop()
+
+    async def test_add_existing_ticker_does_not_touch_cache(self):
+        cache = PriceCache()
+        source = SimulatorDataSource(price_cache=cache, update_interval=60)
+        await source.start(["AAPL"])
+        version = cache.version
+        await source.add_ticker("AAPL")
+        assert cache.version == version
         await source.stop()

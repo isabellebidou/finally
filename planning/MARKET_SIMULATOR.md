@@ -185,10 +185,10 @@ What they already check:
 - the source fills the cache on start, prices change over time, stop is clean,
   add and remove work, and the loop survives an exception
 
-What is still missing and worth adding:
 - a statistical GBM check with a fixed seed: the log-return mean is about
   `(mu - sigma^2/2)dt` and the std about `sigma*sqrt(dt)`
 - the sample correlation of a tech pair is higher than that of a cross-sector pair
 - `event_probability=1.0` gives a 2-5% move each tick, and `0.0` gives none
+- the loop really survives an injected exception; tickers are normalised
 
 Run them with `cd backend && uv run pytest tests/market -q`.

@@ -5,12 +5,21 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 
 
+def normalize_ticker(ticker: str) -> str:
+    """Canonical ticker form used by every data source: stripped and uppercased."""
+    return ticker.strip().upper()
+
+
 class MarketDataSource(ABC):
     """Contract for market data providers.
 
     Implementations push price updates into a shared PriceCache on their own
     schedule. Downstream code never calls the data source directly for prices —
     it reads from the cache.
+
+    All ticker arguments are normalized with normalize_ticker(), so " tsla "
+    and "TSLA" refer to the same ticker in every implementation. Validating the
+    symbol format (1-5 letters) is the caller's job.
 
     Lifecycle:
         source = create_market_data_source(cache)
@@ -27,7 +36,7 @@ class MarketDataSource(ABC):
         """Begin producing price updates for the given tickers.
 
         Starts a background task that periodically writes to the PriceCache.
-        Must be called exactly once. Calling start() twice is undefined behavior.
+        Must be called exactly once; a second call raises RuntimeError.
         """
 
     @abstractmethod

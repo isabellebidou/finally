@@ -12,7 +12,7 @@ uv sync --extra dev   # Install all dependencies including test/lint tools
 The market data subsystem lives in `app/market/`. Use these imports:
 
 ```python
-from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_data_source
+from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_data_source, normalize_ticker
 ```
 
 ### Core Types
@@ -24,20 +24,22 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
   - `get(ticker) -> PriceUpdate | None`
   - `get_price(ticker) -> float | None`
   - `get_all() -> dict[str, PriceUpdate]`
-  - `remove(ticker)`
-  - `version` property — monotonic counter, increments on every update (for SSE change detection)
+  - `remove(ticker)` — also bumps `version` when something was removed
+  - `version` property — monotonic counter, increments on every update or removal (for SSE change detection)
 
-- **`MarketDataSource`** — Abstract interface implemented by `SimulatorDataSource` and `MassiveDataSource`. Lifecycle: `start(tickers)` -> `add_ticker()` / `remove_ticker()` -> `stop()`.
+- **`MarketDataSource`** — Abstract interface implemented by `SimulatorDataSource` and `MassiveDataSource`. Lifecycle: `start(tickers)` (once; a second call raises `RuntimeError`) -> `add_ticker()` / `remove_ticker()` -> `stop()`. Both sources normalize tickers with `normalize_ticker()` (strip + uppercase).
 
-- **`create_market_data_source(cache)`** — Factory. Returns `MassiveDataSource` if `MASSIVE_API_KEY` is set, otherwise `SimulatorDataSource`.
+- **`create_market_data_source(cache)`** — Factory. Returns `MassiveDataSource` if `MASSIVE_API_KEY` is set, otherwise `SimulatorDataSource`. Massive uses snapshots on paid plans and switches to end-of-day bars automatically when snapshots return an error on `start()` (free plan).
 
 ### SSE Streaming
 
 ```python
 from app.market import create_stream_router
 
-router = create_stream_router(price_cache)  # Returns FastAPI APIRouter
+router = create_stream_router(price_cache)  # Returns a new FastAPI APIRouter per call
 # Endpoint: GET /api/stream/prices (text/event-stream)
+# Each event is a full snapshot of all tickers; a missing ticker was removed.
+# Sends `: ping` comments after 15s idle.
 ```
 
 ### Seed Data

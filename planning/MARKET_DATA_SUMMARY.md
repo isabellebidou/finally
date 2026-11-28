@@ -1,6 +1,8 @@
 # Market Data Backend — Summary
 
-**Status:** Complete, tested, reviewed, all issues resolved.
+**Status:** Complete and tested. The 2026-11-28 review (`MARKET_DATA_REVIEW.md`) found that the
+Massive client never produced a price with a real key; that and every other finding are fixed
+(see section 7 of the review).
 
 ## What Was Built
 
@@ -30,7 +32,7 @@ MarketDataSource (ABC)
 | `cache.py` | `PriceCache` — thread-safe price store with version counter for SSE change detection |
 | `seed_prices.py` | Realistic seed prices, per-ticker GBM params (drift/volatility), correlation groups |
 | `simulator.py` | `GBMSimulator` (Geometric Brownian Motion with Cholesky-correlated moves) + `SimulatorDataSource` |
-| `massive_client.py` | `MassiveDataSource` — REST polling client for Polygon.io via the `massive` package |
+| `massive_client.py` | `MassiveDataSource` — REST poller: snapshots on paid plans, end-of-day grouped bars on the free plan (auto-detected) |
 | `factory.py` | `create_market_data_source()` — selects simulator or Massive based on `MASSIVE_API_KEY` env var |
 | `stream.py` | `create_stream_router()` — FastAPI SSE endpoint factory using version-based change detection |
 
@@ -44,30 +46,27 @@ MarketDataSource (ABC)
 
 ## Test Suite
 
-**73 tests, all passing.** 6 test modules in `backend/tests/market/`.
+**124 tests, all passing. 99% coverage** (the only uncovered line is a defensive duplicate guard
+in `GBMSimulator._add_ticker_internal`). 8 test modules in `backend/tests/market/`:
 
-| Module | Tests | Coverage |
-|--------|-------|----------|
-| test_models.py | 11 | models.py: 100% |
-| test_cache.py | 13 | cache.py: 100% |
-| test_simulator.py | 17 | simulator.py: 98% |
-| test_simulator_source.py | 10 | (integration tests) |
-| test_factory.py | 7 | factory.py: 100% |
-| test_massive.py | 13 | massive_client.py: 56% (expected — API methods mocked) |
+| Module | What it covers |
+|--------|----------------|
+| test_models.py | `PriceUpdate` maths, serialisation, immutability |
+| test_cache.py | `PriceCache` updates, removal bumping `version`, concurrent writers |
+| test_simulator.py | GBM statistics (std, drift, correlations), random events, Cholesky up to 40 tickers |
+| test_simulator_source.py | Simulator lifecycle, exception resilience, ticker normalisation |
+| test_massive.py | Massive with real SDK models: snapshot parsing and fallbacks, EOD mode, weekend walk-back |
+| test_contract.py | The same lifecycle contract run against both sources |
+| test_stream.py | SSE events, removal push, keep-alive, cancellation, per-call routers |
+| test_factory.py | Source selection from `MASSIVE_API_KEY` |
 
-Overall coverage: 84%.
+## Review History
 
-## Code Review & Fixes Applied
-
-A comprehensive code review identified 7 issues. All were resolved:
-
-1. **pyproject.toml build config** — added `[tool.hatch.build.targets.wheel] packages = ["app"]`
-2. **Lazy imports removed** — `massive` is a core dependency; imports moved to top level
-3. **SSE return type fixed** — `_generate_events` annotated as `AsyncGenerator[str, None]`
-4. **Public `get_tickers()`** — added to `GBMSimulator` to avoid private attribute access
-5. **Correlation constants cleaned up** — removed unused `DEFAULT_CORR`, consolidated into `CROSS_GROUP_CORR`
-6. **Unused test imports removed** — `pytest`, `math`, `asyncio` cleaned from 4 test files
-7. **Massive test mocks fixed** — `source._client` set in tests, patches target correct names
+- **2026-02-10** (`archive/MARKET_DATA_REVIEW.md`): 7 issues, all fixed (build config, lazy imports,
+  SSE return type, `get_tickers()`, correlation constants, unused imports, Massive mocks).
+- **2026-11-28** (`MARKET_DATA_REVIEW.md`): 3 critical, 3 high, 5 medium and 6 low findings, plus
+  test-suite gaps. All fixed except L5 (Massive prices a new ticker only on the next poll), which
+  is accepted by design.
 
 ## Demo
 
