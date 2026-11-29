@@ -26,24 +26,31 @@ Single Docker container serving everything on port 8000:
 ## Quick Start
 
 ```bash
-# Clone and configure
-cp .env.example .env
-# Add your OPENROUTER_API_KEY to .env
-
-# Run with Docker
-docker build -t finally .
-docker run -v finally-data:/app/db -p 8000:8000 --env-file .env finally
-
-# Open http://localhost:8000
+scripts/start_mac.sh      # builds, creates .env if missing, runs, opens http://localhost:8000
+scripts/stop_mac.sh       # stops the container; data in volume finally-data is kept
 ```
+
+Windows: `scripts\start_windows.ps1` and `scripts\stop_windows.ps1`. Add your `OPENROUTER_API_KEY` to `.env` to enable chat.
+
+Manual equivalent:
+
+```bash
+docker build -t finally .
+docker run -d --name finally -v finally-data:/app/db -p 8000:8000 --env-file .env finally
+```
+
+Reset all data with `docker volume rm finally-data`.
 
 ## Environment Variables
 
 | Variable | Required | Description |
 |---|---|---|
-| `OPENROUTER_API_KEY` | Yes | OpenRouter API key for AI chat |
+| `OPENROUTER_API_KEY` | For chat | OpenRouter API key; without it only chat is unavailable |
+| `OPENAI_API_KEY` | No | OpenAI key; when set, chat uses OpenAI instead of OpenRouter |
+| `LLM_MODEL` | No | OpenAI model override (default `gpt-5.4-mini`) |
 | `MASSIVE_API_KEY` | No | Massive (Polygon.io) key for real market data; omit to use simulator |
 | `LLM_MOCK` | No | Set `true` for deterministic mock LLM responses (testing) |
+| `DB_PATH` | No | SQLite path (default `db/finally.db`; `/app/db/finally.db` in Docker) |
 
 ## Project Structure
 

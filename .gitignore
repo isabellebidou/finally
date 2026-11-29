@@ -212,3 +212,10 @@ node_modules/
 frontend/out/
 /db/*
 !/db/.gitkeep
+
+# Playwright
+test-results/
+playwright-report/
+
+# Frontend build copied for local static serving
+backend/static/

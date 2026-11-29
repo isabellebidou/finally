@@ -140,7 +140,8 @@ DB_PATH=
 - If `MASSIVE_API_KEY` is absent or empty → backend uses the built-in market simulator
 - If `LLM_MOCK=true` → backend returns deterministic mock LLM responses (for E2E tests)
 - The backend reads `.env` from the project root (read via docker `--env-file`)
-- If `OPENROUTER_API_KEY` is absent and `LLM_MOCK` is not true → the app runs normally and only chat is unavailable
+- If `OPENAI_API_KEY` is set → chat uses OpenAI directly (model `LLM_MODEL`, default `gpt-5.4-mini`) instead of OpenRouter
+- If neither LLM key is set and `LLM_MOCK` is not true → the app runs normally and only chat is unavailable
 - The committed `.env.example` documents all variables
 
 ---
@@ -322,6 +323,8 @@ GET /api/health              {"status": "ok"}
 When writing code to make calls to LLMs, use cerebras-inference skill to use LiteLLM via OpenRouter to the `openrouter/openai/gpt-oss-120b` model with Cerebras as the inference provider. Structured Outputs should be used to interpret the results.
 
 There is an OPENROUTER_API_KEY in the .env file in the project root.
+
+Alternative: when `OPENAI_API_KEY` is set, the same LiteLLM call goes to OpenAI directly (model `LLM_MODEL`, default `gpt-5.4-mini`) with the same structured-output schema. OpenAI takes precedence over OpenRouter.
 
 ### How It Works
 
