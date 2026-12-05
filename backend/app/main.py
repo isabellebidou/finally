@@ -10,10 +10,13 @@ from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
+from app.chat import create_chat_router
 from app.database import Database
 from app.market import PriceCache, create_market_data_source, create_stream_router
 from app.portfolio import create_portfolio_router, record_portfolio_snapshot
+from app.watchlist import create_watchlist_router
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +48,7 @@ def create_app(
         app.state.database = database
         app.state.price_cache = cache
         source = create_market_data_source(cache)
+        app.state.market_data_source = source
         with database.connection() as connection:
             rows = connection.execute(
                 "SELECT ticker FROM watchlist UNION SELECT ticker FROM positions ORDER BY ticker"
@@ -63,11 +67,17 @@ def create_app(
 
     app = FastAPI(title="FinAlly API", lifespan=lifespan)
     app.include_router(create_portfolio_router())
+    app.include_router(create_watchlist_router())
+    app.include_router(create_chat_router())
     app.include_router(create_stream_router(cache))
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    static_dir = Path(__file__).resolve().parents[1] / "static"
+    if static_dir.is_dir():
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="frontend")
 
     return app
 

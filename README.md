@@ -26,16 +26,18 @@ Single Docker container serving everything on port 8000:
 ## Quick Start
 
 ```bash
-# Clone and configure
-cp .env.example .env
-# Add your OPENROUTER_API_KEY to .env
+# macOS/Linux
+./scripts/start_mac.sh
+./scripts/stop_mac.sh
 
-# Run with Docker
-docker build -t finally .
-docker run -v finally-data:/app/db -p 8000:8000 --env-file .env finally
-
-# Open http://localhost:8000
+# Windows PowerShell
+.\scripts\start_windows.ps1
+.\scripts\stop_windows.ps1
 ```
+
+The scripts build and run the Docker image at `http://127.0.0.1:8000`. Portfolio
+data persists in the `finally-data` Docker volume. If a root `.env` file exists,
+the start script passes it to the container.
 
 ## Environment Variables
 
@@ -44,6 +46,11 @@ docker run -v finally-data:/app/db -p 8000:8000 --env-file .env finally
 | `OPENROUTER_API_KEY` | Yes | OpenRouter API key for AI chat |
 | `MASSIVE_API_KEY` | No | Massive (Polygon.io) key for real market data; omit to use simulator |
 | `LLM_MOCK` | No | Set `true` for deterministic mock LLM responses (testing) |
+
+To enable AI chat, add `OPENROUTER_API_KEY=your-key` to a root `.env` file and
+restart with `./scripts/start_mac.sh` (or `scripts/start_windows.ps1`). The start
+scripts pass this file to Docker. Without a key, chat history and the rest of
+the app work normally, and the assistant panel shows that AI chat needs setup.
 
 ## Project Structure
 
